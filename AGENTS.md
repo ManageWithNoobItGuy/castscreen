@@ -55,6 +55,7 @@ Each contestant browser shows a warning once: Advanced → Continue.
 | `public/fonts/` | Prompt + Anuphan (Thai + Latin subsets, SIL OFL), bundled so the system works offline. |
 | `public/media/` | Optional idle-screen artwork `brand.mp4` / `brand.jpg`. **Git-ignored**; see its README. |
 | `README.md` | Operator guide (Thai). |
+| `docs/screenshots/` | README screenshots, taken from a test run with simulated contestants (canvas streams in place of `getDisplayMedia`). |
 | `CHECKLIST.md` | Event-day rehearsal checklist, troubleshooting table, fallback plan (Thai). |
 
 ## Signaling protocol (JSON over WebSocket `/ws`)

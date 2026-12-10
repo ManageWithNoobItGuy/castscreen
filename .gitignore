@@ -1,0 +1,6 @@
+node_modules/
+.cert/
+.DS_Store
+# Your own event artwork stays on your machine (see public/media/README.md)
+public/media/*
+!public/media/README.md

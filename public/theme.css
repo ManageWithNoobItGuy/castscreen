@@ -1,0 +1,96 @@
+/* CastScreen theme — tokens from the "noobit-vibe-coding-sme" design system
+   (Vibe Coding for SME workshop). Light = "Sky (poster)", .theme-night = "Night stage".
+   Fonts (Prompt + Anuphan) are bundled in public/fonts, so the pages look right with no internet. */
+@import url('/fonts/fonts.css');
+
+:root, .theme-light {
+  --sky-deep: #19a2f2; --sky: #49c7f5; --sky-pale: #dbf3fd;
+  --surface: #ffffff; --surface-glass: rgba(255, 255, 255, 0.82); --surface-tint: #eef8fe; --line: #b9e3fb;
+  --navy: #0d1b33; --navy-tab: #0b3361; --ink: #0d1b33; --ink-muted: #3a4a6b; --on-navy: #ffffff;
+  --cyan: #0dfafd; --cyan-soft: #c9fbfd;
+  --sunshine: #fedf42; --sunshine-light: #feeb73; --sunshine-deep: #fed60a;
+  --check: #23a043; --pin: #e5483b; --grass: #83cd72; --grass-deep: #2da583;
+  --focus-ring: var(--navy);
+
+  --radius-sm: 12px; --radius-md: 24px; --radius-lg: 36px; --radius-pill: 999px;
+  --shadow-pop: 0 6px 0 #0d1b33; --shadow-card: 0 6px 18px rgba(13, 27, 51, 0.12);
+  --stroke-pill: 4px; --stroke-hair: 2px;
+
+  --font-display: "Prompt", "Anuphan", "Thonburi", "Leelawadee UI", system-ui, sans-serif;
+  --font-sans: "Anuphan", "Noto Sans Thai", "Thonburi", "Leelawadee UI", system-ui, sans-serif;
+}
+.theme-light { color: var(--ink); }
+.theme-night {
+  --sky-deep: #071636; --sky: #0b1c44; --sky-pale: #14295c;
+  --surface: #14295c; --surface-glass: rgba(20, 41, 92, 0.88); --surface-tint: #1b3570; --line: #2b4a8c;
+  --navy: #050f2a; --ink: #f4f9ff; --ink-muted: #b6c7e6; --cyan-soft: #0f4a6e; --check: #2bd45a;
+  --shadow-card: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font-sans); color: var(--ink); }
+
+.vc-sky { background: linear-gradient(180deg, var(--sky-deep) 0%, var(--sky) 48%, var(--sky-pale) 100%); }
+
+/* Pixel grass strip along the bottom (scenery only). */
+.vc-grass {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 40px; pointer-events: none;
+  background:
+    repeating-linear-gradient(90deg, var(--grass) 0 16px, var(--grass-deep) 16px 24px, var(--grass) 24px 40px) top / 100% 8px no-repeat,
+    linear-gradient(var(--grass), var(--grass)) 0 8px / 100% 100% no-repeat;
+}
+.vc-grass::before {
+  content: ""; position: absolute; left: 0; right: 0; top: -8px; height: 8px;
+  background: repeating-linear-gradient(90deg, var(--grass) 0 8px, transparent 8px 24px, var(--grass-deep) 24px 32px, transparent 32px 48px);
+}
+
+/* Outlined sticker title: white (or cyan) fill, navy outline, hard navy drop. */
+.vc-title { font-family: var(--font-display); font-weight: 800; line-height: .95; letter-spacing: -0.02em; margin: 0; }
+.vc-title-line {
+  display: block; color: #fff;
+  -webkit-text-stroke: 0.09em var(--navy); paint-order: stroke fill; text-shadow: 0 0.06em 0 var(--navy);
+}
+.vc-title-line.is-cyan { color: var(--cyan); }
+
+/* Section tab: navy bar with an italic heading and a round icon. */
+.vc-tab {
+  display: inline-flex; align-items: center; gap: .6em;
+  background: linear-gradient(180deg, #1a5385, var(--navy-tab)); color: var(--on-navy);
+  border: var(--stroke-pill) solid var(--navy);
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-lg) var(--radius-sm);
+  padding: .3em 1.4em .3em .3em;
+  font-family: var(--font-display); font-style: italic; font-weight: 700; line-height: 1.2;
+}
+.vc-tab-icon {
+  width: 2em; height: 2em; flex: none; display: grid; place-items: center;
+  background: #fff; color: var(--navy-tab); border-radius: 50%; border: var(--stroke-pill) solid var(--navy);
+}
+.vc-tab-icon svg { width: 55%; height: 55%; }
+
+/* Frosted panel holding rows. */
+.vc-panel {
+  background: var(--surface-glass); border: var(--stroke-hair) solid var(--line);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-card);
+}
+
+/* Yellow call-to-action (one yellow focal point per screen). */
+.vc-cta {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5em; cursor: pointer;
+  font-family: var(--font-display); font-style: italic; font-weight: 800; line-height: 1; color: #0d1b33; /* ink on sunshine, both themes */
+  padding: .55em 1.3em .6em;
+  background: linear-gradient(180deg, var(--sunshine-light) 0%, var(--sunshine) 55%, var(--sunshine-deep) 100%);
+  border: var(--stroke-pill) solid var(--navy); border-radius: var(--radius-pill); box-shadow: var(--shadow-pop);
+}
+.vc-cta:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--navy); }
+.vc-cta.is-secondary { background: #fff; }
+
+/* Yellow pill banner. */
+.vc-pill {
+  display: inline-block; font-family: var(--font-display); font-style: italic; font-weight: 700; line-height: 1.2;
+  color: #0d1b33; text-align: center; padding: .45em 1.2em;
+  background: linear-gradient(180deg, var(--sunshine-light), var(--sunshine));
+  border: var(--stroke-pill) solid var(--navy); border-radius: var(--radius-pill); box-shadow: var(--shadow-pop);
+}
+
+:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.theme-night :focus-visible { outline-color: var(--cyan); }

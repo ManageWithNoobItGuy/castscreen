@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CastScreen · ผู้เข้าแข่งขัน</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  body { min-height: 100vh; display: grid; place-items: center; padding: 32px 16px 88px; position: relative; overflow-x: hidden;
+         font-size: 17px; line-height: 1.5; }
+  main { width: min(480px, 100%); position: relative; z-index: 1; }
+  .eyebrow { margin: 0 0 10px; text-align: center; }
+  .eyebrow .vc-title { font-size: 44px; }
+  .eyebrow p { margin: 14px 0 0; font-family: var(--font-display); font-style: italic; font-weight: 700; color: var(--navy);
+               font-size: 18px; }
+  .vc-tab { font-size: 22px; position: relative; z-index: 1; margin: 18px 0 -22px 20px; }
+  .vc-panel { padding: 40px 26px 26px; display: grid; gap: 16px; }
+
+  .field { display: grid; gap: 6px; font-weight: 600; }
+  .field input { font: 500 20px/1.3 var(--font-sans); color: var(--ink); background: var(--surface);
+                 border: var(--stroke-hair) solid var(--line); border-radius: var(--radius-md); padding: 12px 18px; }
+  .field input:focus { border-color: var(--navy-tab); outline: none; box-shadow: 0 0 0 3px var(--cyan-soft); }
+  .field input:disabled { background: var(--surface-tint); color: var(--ink-muted); }
+
+  #go { width: 100%; font-size: 26px; margin-top: 6px; }
+  #go svg { width: 1.1em; height: 1.1em; }
+
+  .notice { padding: 12px 18px; border-radius: var(--radius-md); background: linear-gradient(180deg, var(--sunshine-light), var(--sunshine));
+            border: var(--stroke-pill) solid var(--navy); box-shadow: var(--shadow-pop); color: #0d1b33; font-weight: 600; }
+  .status { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-radius: var(--radius-md);
+            background: var(--surface-tint); border: var(--stroke-hair) solid var(--line); font-weight: 600; }
+  .status .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--ink-muted); opacity: .45; flex: none; }
+  .status.ready .dot { background: var(--check); opacity: 1; }
+  .status.live { background: linear-gradient(180deg, #1a5385, var(--navy-tab)); border-color: var(--navy); color: var(--on-navy); }
+  .status.live .dot { background: var(--pin); opacity: 1; box-shadow: 0 0 0 4px rgba(229, 72, 59, .3); animation: blink 1.1s infinite; }
+  .status .live-chip { display: none; margin-left: auto; font-family: var(--font-display); font-style: italic; font-weight: 800;
+                       font-size: 14px; color: var(--cyan); letter-spacing: .04em; }
+  .status.live .live-chip { display: inline; }
+  @keyframes blink { 50% { opacity: .3; } }
+
+  video { width: 100%; border-radius: var(--radius-md); background: var(--navy); display: none;
+          border: var(--stroke-pill) solid var(--navy); }
+  video.on { display: block; }
+
+  .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .steps li { display: flex; gap: 12px; align-items: flex-start; background: var(--surface); border: var(--stroke-hair) solid var(--line);
+              border-radius: var(--radius-md); padding: 10px 16px; font-size: 16px; }
+  .steps .n { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 50%;
+              background: var(--navy-tab); color: var(--on-navy); font-family: var(--font-display); font-weight: 700; font-size: 14px; margin-top: 1px; }
+  .steps b { font-weight: 700; }
+</style>
+</head>
+<body class="vc-sky">
+<main>
+  <div class="eyebrow">
+    <h1 class="vc-title"><span class="vc-title-line">CastScreen</span></h1>
+    <p>หน้าสำหรับผู้เข้าแข่งขัน</p>
+  </div>
+  <div class="vc-tab">
+    <span class="vc-tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span>
+    แชร์หน้าจอขึ้นจอใหญ่
+  </div>
+  <section class="vc-panel">
+    <label class="field">หมายเลขที่นั่ง <input id="seat" type="number" min="1" max="99" inputmode="numeric" placeholder="เช่น 3"></label>
+    <label class="field">ชื่อผู้เข้าแข่งขัน / ทีม <input id="name" maxlength="60" placeholder="เช่น ด.ช. สมชาย"></label>
+    <button id="go" class="vc-cta">เริ่มแชร์หน้าจอ!</button>
+    <div id="resetNotice" class="notice" hidden>ผู้ดูแลรีเซ็ตระบบแล้ว — กรุณาใส่ <b>เลขที่นั่ง</b> และ <b>ชื่อ</b> ใหม่ แล้วกด <b>เริ่มแชร์หน้าจอ!</b></div>
+    <div id="status" class="status" role="status"><span class="dot"></span><span id="statusText">ยังไม่ได้แชร์หน้าจอ</span><span class="live-chip">ON AIR</span></div>
+    <video id="preview" muted autoplay playsinline></video>
+    <ol class="steps">
+      <li><span class="n">1</span><span>กดปุ่มเหลือง แล้วเลือก <b>"ทั้งหน้าจอ (Entire screen)"</b> → กด <b>แชร์</b></span></li>
+      <li><span class="n">2</span><span>เปิด Minecraft Education แล้วเล่นได้เลย</span></li>
+      <li><span class="n">3</span><span><b>ห้ามปิดหน้านี้</b> ย่อหน้าต่างไว้ได้</span></li>
+    </ol>
+  </section>
+</main>
+<div class="vc-grass"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const seatEl = $('seat'), nameEl = $('name'), btn = $('go'), statusEl = $('status'), statusText = $('statusText'), preview = $('preview');
+seatEl.value = localStorage.castSeat || '';
+nameEl.value = localStorage.castName || '';
+if (location.hash === '#reset') { // the big screen reset everyone: ask for seat/name again
+  history.replaceState(null, '', location.pathname);
+  $('resetNotice').hidden = false;
+  seatEl.focus();
+}
+
+let ws = null, stream = null, registered = false, duplicateSeat = false;
+const peers = new Map(); // `${displayKey}:${sid}` -> RTCPeerConnection
+// STUN on the Mac gives the real LAN address (needed where the network blocks mDNS).
+let iceServers = /^[\d.]+$/.test(location.hostname) ? [{ urls: `stun:${location.hostname}:3478` }] : [];
+
+function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+function hello() {
+  send({ type: 'hello', role: 'sender', name: nameEl.value.trim(), seat: Number(seatEl.value), sharing: !!stream });
+}
+
+function connect() {
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  ws.onopen = () => { if (registered) hello(); setStatus(); };
+  ws.onmessage = (e) => onMessage(JSON.parse(e.data)).catch((err) => console.warn(err));
+  // Keep any live picture going: WebRTC does not need the server once connected.
+  ws.onclose = () => { setStatus(); setTimeout(connect, 1500); };
+}
+
+function setStatus() {
+  const online = ws && ws.readyState === 1;
+  statusEl.className = 'status';
+  if (!stream) statusText.textContent = 'ยังไม่ได้แชร์หน้าจอ';
+  else if (!online) statusText.textContent = 'กำลังเชื่อมต่อเซิร์ฟเวอร์ใหม่…';
+  else if (duplicateSeat) statusText.textContent = '⚠ มีเครื่องอื่นใช้เลขที่นั่งนี้ — กดหยุดแชร์ แก้เลข แล้วแชร์ใหม่';
+  else if (peers.size) { statusEl.classList.add('live'); statusText.textContent = 'กำลังออกอากาศบนจอใหญ่'; }
+  else { statusEl.classList.add('ready'); statusText.textContent = 'พร้อมแล้ว · รอถูกเลือกขึ้นจอ'; }
+}
+
+btn.onclick = async () => {
+  if (stream) { stopSharing(); return; }
+  const seat = Number(seatEl.value);
+  if (!seat) { seatEl.focus(); alert('กรุณาใส่หมายเลขที่นั่ง'); return; }
+  localStorage.castSeat = seatEl.value;
+  localStorage.castName = nameEl.value.trim();
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      // max (not just ideal) makes the browser downscale a 2K/4K screen while capturing.
+      video: { frameRate: { ideal: 30, max: 30 }, width: { max: 1920 }, height: { max: 1080 } },
+      audio: false,
+    });
+  } catch (err) {
+    alert('แชร์หน้าจอไม่สำเร็จ: ' + err.message);
+    return;
+  }
+  const track = stream.getVideoTracks()[0];
+  track.contentHint = 'motion'; // a game: keep it smooth rather than pixel-perfect
+  track.onended = stopSharing; // user pressed "Stop sharing" in the browser bar
+  preview.srcObject = stream;
+  preview.classList.add('on');
+  seatEl.disabled = nameEl.disabled = true;
+  $('resetNotice').hidden = true;
+  btn.textContent = 'หยุดแชร์';
+  btn.classList.add('is-secondary');
+  registered = true;
+  hello();
+  setStatus();
+};
+
+function stopSharing() {
+  if (!stream) return;
+  stream.getTracks().forEach((t) => t.stop());
+  stream = null;
+  closeAll();
+  preview.srcObject = null;
+  preview.classList.remove('on');
+  seatEl.disabled = nameEl.disabled = false;
+  btn.textContent = 'เริ่มแชร์หน้าจอ!';
+  btn.classList.remove('is-secondary');
+  hello();
+  setStatus();
+}
+
+function closePeer(key) {
+  const pc = peers.get(key);
+  if (!pc) return;
+  peers.delete(key);
+  pc.close();
+  setStatus();
+}
+function closeAll() { [...peers.keys()].forEach(closePeer); }
+
+async function onMessage(m) {
+  if (m.type === 'reset') {
+    // Operator reset: stop sharing, forget seat/name, reload a clean page (also picks up any update).
+    stopSharing();
+    delete localStorage.castSeat;
+    delete localStorage.castName;
+    location.replace(location.pathname + '#reset');
+    location.reload();
+    return;
+  }
+  if (m.type === 'welcome') { if (m.iceServers) iceServers = mergeIce(iceServers, m.iceServers); return; }
+  if (m.type === 'seat') { duplicateSeat = !!m.duplicate; setStatus(); return; }
+  if (m.type === 'watch') return startPeer(m.from, m.dk || m.from, m.sid);
+  if (m.type === 'stop') { const pc = peerBySid(m.sid); if (pc) closePeer(pc.key); return; }
+  if (m.type === 'signal') {
+    const pc = peerBySid(m.sid);
+    if (!pc) return;
+    if (m.data.sdp) await pc.setRemoteDescription(m.data.sdp);
+    else if (m.data.candidate) await pc.addIceCandidate(m.data.candidate).catch(() => {});
+  }
+}
+
+// sid is unique per connection, so it alone finds the right one.
+function peerBySid(sid) {
+  for (const [key, pc] of peers) if (key.endsWith(':' + sid)) { pc.key = key; return pc; }
+  return null;
+}
+
+function mergeIce(a, b) {
+  const urls = new Set([...a, ...b].flatMap((s) => [].concat(s.urls)));
+  return urls.size ? [{ urls: [...urls] }] : [];
+}
+
+// dk = the big screen's own key (stable across server reconnects), so a new request from
+// the same screen always replaces the old connection instead of leaving it running.
+async function startPeer(from, dk, sid) {
+  if (!stream) { send({ type: 'signal', to: from, sid, data: { error: 'not-sharing' } }); return; }
+  for (const key of [...peers.keys()]) if (key.startsWith(dk + ':')) closePeer(key);
+  const key = `${dk}:${sid}`;
+  const pc = new RTCPeerConnection({ iceServers });
+  peers.set(key, pc);
+  const tx = pc.addTrack(stream.getVideoTracks()[0], stream);
+  pc.onicecandidate = (e) => { if (e.candidate) send({ type: 'signal', to: from, sid, data: { candidate: e.candidate } }); };
+  pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) closePeer(key); };
+  await pc.setLocalDescription(await pc.createOffer());
+  if (peers.get(key) !== pc) return; // replaced or stopped meanwhile
+  send({ type: 'signal', to: from, sid, data: { sdp: pc.localDescription } });
+  try {
+    const p = tx.getParameters();
+    if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+    p.encodings[0].maxBitrate = 8_000_000; // LAN: plenty of room for a sharp 1080p picture
+    p.encodings[0].maxFramerate = 30;
+    // Never encode above 1080p: a 2K/4K laptop screen would otherwise be encoded at full size,
+    // which chokes the PC (it is running Minecraft too) and freezes the picture on the big screen.
+    const { width = 1920, height = 1080 } = stream.getVideoTracks()[0].getSettings();
+    p.encodings[0].scaleResolutionDownBy = Math.max(1, width / 1920, height / 1080);
+    p.degradationPreference = 'balanced';
+    await tx.setParameters(p);
+  } catch {}
+  setStatus();
+}
+
+// Closing or refreshing this tab stops the picture: ask first while sharing.
+window.addEventListener('beforeunload', (e) => { if (stream) { e.preventDefault(); e.returnValue = ''; } });
+
+connect();
+</script>
+</body>
+</html>

@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CastScreen · จอใหญ่</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  html, body { height: 100%; overflow: hidden; }
+  body { background: var(--navy); font-size: 15px; line-height: 1.4; }
+  #app { display: flex; height: 100%; }
+
+  /* ---------- Stage (what the audience sees) ---------- */
+  #stage { position: relative; flex: 1; background: #000; overflow: hidden; }
+  #stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .25s; }
+  #stage video.on { opacity: 1; }
+
+  /* Idle screen: the poster sky, outlined title, one yellow pill with the message. */
+  #placeholder { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4vh; text-align: center;
+                 padding: 0 4vw 8vh; }
+  #placeholder .vc-title { font-size: clamp(44px, 8vw, 150px); }
+  #placeholder .vc-title-line.is-cyan { font-size: .55em; margin-top: .25em; }
+  #placeholder .vc-pill { font-size: clamp(18px, 2.4vw, 46px); max-width: 80vw; }
+  #placeholder .vc-pill small { display: block; font-size: .55em; font-weight: 600; margin-top: .25em; }
+  #placeholder .vc-grass { height: 5vh; }
+
+  /* Event branding on the idle screen: video or still image (public/media/brand.*). */
+  .brand-media, .brand-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+  .brand-media { object-fit: contain; }
+  #placeholder video.brand-media { opacity: 1; transition: none; } /* not the cast-video fade */
+  .brand-bg { object-fit: cover; filter: blur(28px) brightness(.65); transform: scale(1.12); }
+  #placeholder[data-brand="video"], #placeholder[data-brand="image"] { background: #000; }
+  #placeholder[data-brand="video"] #brandVideo,
+  #placeholder[data-brand="image"] #brandImg, #placeholder[data-brand="image"] #brandBg { display: block; }
+  #placeholder[data-brand="video"] .vc-title, #placeholder[data-brand="image"] .vc-title,
+  #placeholder[data-brand="video"] .vc-grass, #placeholder[data-brand="image"] .vc-grass { display: none; }
+  /* Over the logo, a status message sits low; the operator's "pick someone" hint is not shown to the audience. */
+  #placeholder[data-brand="video"] .vc-pill, #placeholder[data-brand="image"] .vc-pill {
+    position: absolute; left: 50%; bottom: 5vh; transform: translateX(-50%); font-size: clamp(16px, 1.8vw, 34px); white-space: nowrap; }
+  #placeholder[data-brand="video"] .vc-pill.idle, #placeholder[data-brand="image"] .vc-pill.idle { display: none; }
+
+  /* Name plate, Speaker-tag style: cyan seat label over a navy name plate. */
+  #label { position: absolute; left: 3vw; bottom: 4vh; display: inline-grid; justify-items: start; font-size: clamp(16px, 1.9vw, 36px);
+           transition: opacity .25s; filter: drop-shadow(0 6px 0 rgba(5, 15, 42, .55)); }
+  #label .seat { position: relative; z-index: 1; margin-left: .8em; padding: .12em .9em; border-radius: var(--radius-pill);
+                 background: var(--cyan); color: #0d1b33; border: var(--stroke-hair) solid #0d1b33;
+                 font-family: var(--font-display); font-style: italic; font-weight: 700; font-size: .75em; }
+  #label .name { margin-top: -.3em; padding: .25em 1.1em .3em; border-radius: var(--radius-md);
+                 background: linear-gradient(180deg, #1a5385, var(--navy-tab)); color: var(--on-navy);
+                 border: var(--stroke-pill) solid #0d1b33; box-shadow: 0 6px 0 #0d1b33;
+                 font-family: var(--font-display); font-style: italic; font-weight: 700; font-size: 1.35em; }
+  #label.hidden, #label:empty { opacity: 0; }
+
+  #timer { position: absolute; right: 2vw; top: 2vh; display: none; padding: .3em 1em; border-radius: var(--radius-pill);
+           background: var(--navy-tab); color: var(--cyan); border: var(--stroke-pill) solid #0d1b33;
+           font-family: var(--font-display); font-style: italic; font-weight: 700; font-size: clamp(14px, 1.2vw, 22px); }
+  #timer.on { display: block; }
+  #stats { position: absolute; left: 2vw; top: 2vh; display: none; white-space: pre; padding: 8px 14px; border-radius: var(--radius-sm);
+           background: rgba(5, 15, 42, .88); color: #f4f9ff; border: var(--stroke-hair) solid #2b4a8c;
+           font: 600 13px/1.6 ui-monospace, Menlo, monospace; }
+  #stats.on { display: block; }
+  #stats .bad { color: var(--sunshine); }
+
+  /* ---------- Control panel (Night stage) ---------- */
+  #panel { width: 340px; flex: none; display: flex; flex-direction: column; background: var(--sky-deep);
+           border-left: var(--stroke-pill) solid var(--navy); color: var(--ink); }
+  #panel.hidden { display: none; }
+  #panel header { padding: 18px 16px 14px; display: grid; gap: 12px; }
+  #panel .head-row { display: flex; align-items: center; gap: 8px; }
+  #panel .vc-tab { font-size: 18px; justify-self: start; margin-right: auto; }
+  .icon-btn { width: 38px; height: 38px; flex: none; display: grid; place-items: center; cursor: pointer; padding: 0;
+              color: var(--on-navy); background: var(--navy-tab); border: var(--stroke-hair) solid var(--line); border-radius: 50%; }
+  .icon-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .icon-btn svg { width: 18px; height: 18px; }
+
+  /* Floating buttons on the stage: appear when the mouse moves, vanish after a moment
+     so the audience sees a clean picture. The cursor hides with them. */
+  #stageTools { position: absolute; right: 2vw; bottom: 4vh; z-index: 6; display: flex; gap: 8px;
+                opacity: 0; transform: translateY(6px); pointer-events: none; transition: opacity .2s, transform .2s; }
+  #stage.awake #stageTools { opacity: 1; transform: none; pointer-events: auto; }
+  #stage.sleepy { cursor: none; }
+  .tool-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; cursor: pointer;
+              font: italic 700 15px/1 var(--font-display); color: #fff; background: rgba(11, 51, 97, .92);
+              border: var(--stroke-hair) solid #0d1b33; border-radius: var(--radius-pill); box-shadow: 0 4px 0 #0d1b33; }
+  .tool-btn:hover { color: var(--cyan); }
+  .tool-btn svg { width: 16px; height: 16px; }
+  #showPanelBtn { display: none; }
+  body.panel-hidden #showPanelBtn { display: inline-flex; }
+  #urls { font-size: 13px; color: var(--ink-muted); background: var(--surface-tint); border: var(--stroke-hair) solid var(--line);
+          border-radius: var(--radius-sm); padding: 8px 12px; word-break: break-all; }
+  #urls b { display: block; color: var(--cyan); font: 700 15px/1.4 var(--font-sans); user-select: all; }
+
+  #list { flex: 1; overflow: auto; padding: 4px 16px 12px; display: grid; align-content: start; gap: 6px; }
+  .row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 6px 12px; cursor: pointer; text-align: left;
+         font: inherit; color: var(--ink); background: var(--surface); border: var(--stroke-hair) solid var(--line);
+         border-radius: var(--radius-md); }
+  .row:hover { border-color: var(--cyan); }
+  .row .key { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: var(--radius-sm);
+              background: var(--navy-tab); color: var(--on-navy); border: var(--stroke-hair) solid var(--navy);
+              font: 700 14px/1 var(--font-display); }
+  .row .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+              font-family: var(--font-display); font-weight: 600; }
+  .row .who small { font-family: var(--font-sans); font-weight: 500; color: var(--ink-muted); }
+  .row .dot { width: 11px; height: 11px; border-radius: 50%; flex: none; background: var(--ink-muted); opacity: .4; }
+  .row.sharing .dot { background: var(--check); opacity: 1; }
+  .row.off { opacity: .6; }
+  .row.pending { border-color: var(--cyan); border-style: dashed; }
+  /* On air = the one yellow focal point of the panel. */
+  .row.live { background: linear-gradient(180deg, var(--sunshine-light), var(--sunshine)); color: #0d1b33;
+              border: var(--stroke-pill) solid #0d1b33; box-shadow: 0 4px 0 #0d1b33; }
+  .row.live .who small { color: #3a4a6b; font-weight: 600; }
+  .row.live .dot { background: var(--pin); opacity: 1; box-shadow: 0 0 0 3px rgba(229, 72, 59, .3); }
+  .row .warn { color: var(--sunshine); }
+  .empty { color: var(--ink-muted); background: var(--surface); border: var(--stroke-hair) dashed var(--line);
+           border-radius: var(--radius-md); padding: 16px; }
+
+  /* Round countdown, top centre of the big screen (Section-tab sticker look). */
+  #clock { position: absolute; left: 50%; top: 2.5vh; transform: translateX(-50%); z-index: 5; display: none;
+           align-items: center; gap: .45em; padding: .12em .7em .12em .5em; white-space: nowrap;
+           background: linear-gradient(180deg, #1a5385, var(--navy-tab)); color: #fff;
+           border: var(--stroke-pill) solid #0d1b33; border-radius: var(--radius-pill); box-shadow: 0 6px 0 #0d1b33;
+           font-size: clamp(26px, 3.6vw, 72px); }
+  #clock.on { display: inline-flex; }
+  #clock .clock-label { font: italic 700 .34em/1.1 var(--font-display); color: var(--cyan); text-align: right; }
+  #clock .clock-time { font: 800 1em/1.15 var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: .01em; min-width: 4.2ch; text-align: center; }
+  #clock.paused .clock-time { opacity: .55; }
+  /* Last 5 minutes: the yellow focal point (ink on sunshine). */
+  #clock.warn, #clock.done { background: linear-gradient(180deg, var(--sunshine-light), var(--sunshine)); color: #0d1b33; }
+  #clock.warn .clock-label, #clock.done .clock-label { color: #0d1b33; }
+  #clock.last .clock-time, #clock.done { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: translateX(-50%) scale(1.06); } }
+  #clock.last .clock-time { animation-name: beat; }
+  /* Over the event logo, the clock moves to the corner so it never covers logos in the artwork. */
+  #stage.idle-brand #clock { left: auto; right: 2vw; transform: none; font-size: clamp(22px, 2.8vw, 56px); }
+  #stage.idle-brand #clock.done { animation-name: pulse-corner; }
+  @keyframes pulse-corner { 50% { transform: scale(1.06); } }
+  #stage.idle-brand #timer { top: auto; bottom: 2vh; }
+  @keyframes beat { 50% { opacity: .55; } }
+
+  #controls { padding: 14px 16px 16px; display: grid; gap: 12px; border-top: var(--stroke-hair) solid var(--line); }
+  #controls .line { display: flex; align-items: center; gap: 8px; color: var(--ink-muted); }
+  #controls input[type=number] { width: 64px; padding: 6px 8px; font: 600 15px var(--font-sans); color: var(--ink);
+                                  background: var(--surface); border: var(--stroke-hair) solid var(--line); border-radius: var(--radius-sm); }
+  .clock-ctl { display: grid; gap: 8px; padding-bottom: 12px; border-bottom: var(--stroke-hair) solid var(--line); }
+  .clock-ctl .title, .brand-ctl .title { font: italic 700 15px var(--font-display); color: var(--ink); }
+  .brand-ctl .ctl-btn { padding: 7px 11px; }
+  .ctl-btn.danger { background: transparent; border-color: var(--pin); color: #ffb3ab; }
+  .ctl-btn.danger:hover { background: rgba(229, 72, 59, .18); }
+  #clockMini { margin-left: auto; font: 800 22px/1 var(--font-display); font-variant-numeric: tabular-nums; color: var(--cyan); }
+  .ctl-btn { padding: 8px 14px; cursor: pointer; font: italic 700 15px/1 var(--font-display); color: var(--on-navy);
+             background: var(--navy-tab); border: var(--stroke-hair) solid var(--line); border-radius: var(--radius-pill); }
+  .ctl-btn.primary { background: var(--cyan); color: #0d1b33; border-color: #0d1b33; }
+  .ctl-btn:disabled { opacity: .4; cursor: default; }
+  #autoBtn { padding: 8px 16px; cursor: pointer; font: italic 700 15px/1 var(--font-display); color: var(--on-navy);
+             background: var(--navy-tab); border: var(--stroke-hair) solid var(--line); border-radius: var(--radius-pill); }
+  #autoBtn.on { background: var(--cyan); color: #0d1b33; border-color: #0d1b33; }
+  .keys { color: var(--ink-muted); font-size: 12.5px; line-height: 1.9; }
+  kbd { display: inline-block; min-width: 20px; text-align: center; padding: 0 5px; border-radius: 6px;
+        background: var(--surface-tint); border: 1px solid var(--line); border-bottom-width: 2px; color: var(--ink);
+        font: 600 12px/1.5 var(--font-sans); }
+</style>
+</head>
+<body class="theme-night">
+<div id="app">
+  <div id="stage">
+    <video id="va" muted autoplay playsinline></video>
+    <video id="vb" muted autoplay playsinline></video>
+    <div id="placeholder" class="vc-sky theme-light">
+      <h1 class="vc-title"><span class="vc-title-line">CastScreen</span><span class="vc-title-line is-cyan">จอผู้เข้าแข่งขัน</span></h1>
+      <img id="brandBg" class="brand-bg" src="/media/brand.jpg" alt="">
+      <img id="brandImg" class="brand-media" src="/media/brand.jpg" alt="Event logo">
+      <video id="brandVideo" class="brand-media" src="/media/brand.mp4" muted loop playsinline preload="auto"></video>
+      <div class="vc-pill idle" id="phMsg">เลือกผู้เข้าแข่งขันจากรายการด้านขวา<small>หรือกดปุ่มตัวเลข 1–9, 0, -</small></div>
+      <div class="vc-grass"></div>
+    </div>
+    <div id="label"></div>
+    <div id="timer"></div>
+    <div id="stats"></div>
+    <div id="stageTools">
+      <button class="tool-btn fs-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="fs-text">เต็มจอ</span></button>
+      <button class="tool-btn" id="showPanelBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6l-6 6 6 6M11 6l-6 6 6 6"/></svg>แสดงแผงควบคุม</button>
+    </div>
+    <div id="clock"><span class="clock-label" id="clockLabel">เวลา<br>ที่เหลือ</span><span class="clock-time" id="clockTime">30:00</span></div>
+  </div>
+  <aside id="panel">
+    <header>
+      <div class="head-row">
+        <div class="vc-tab">
+          <span class="vc-tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span>
+          ห้องควบคุม
+        </div>
+        <button class="icon-btn fs-btn" title="เต็มจอ (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        <button class="icon-btn" id="hidePanelBtn" title="พับแผงนี้ ให้ภาพเต็มพื้นที่ (H)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l6 6-6 6M13 6l6 6-6 6"/></svg></button>
+      </div>
+      <div id="urls">กำลังเชื่อมต่อ…</div>
+    </header>
+    <div id="list"></div>
+    <div id="controls">
+      <div class="clock-ctl">
+        <div class="line">
+          <span class="title">จับเวลารอบ</span>
+          <input id="clockMin" type="number" min="1" max="180" value="30"> นาที
+          <span id="clockMini">30:00</span>
+        </div>
+        <div class="line">
+          <button id="clockStart" class="ctl-btn primary">เริ่ม</button>
+          <button id="clockReset" class="ctl-btn">รีเซ็ต</button>
+          <button id="clockMinus" class="ctl-btn" title="ลด 1 นาที">−1</button>
+          <button id="clockPlus" class="ctl-btn" title="เพิ่ม 1 นาที">+1</button>
+        </div>
+      </div>
+      <div class="line brand-ctl">
+        <span class="title">หน้าพัก</span>
+        <button class="ctl-btn" data-brand="video">วิดีโอ</button>
+        <button class="ctl-btn" data-brand="image">ภาพนิ่ง</button>
+        <button class="ctl-btn" data-brand="sky">ปกติ</button>
+      </div>
+      <div class="line">
+        <button id="brandNowBtn" class="ctl-btn" title="หยุด cast แล้วขึ้นโลโก้ (B)">ขึ้นโลโก้งาน</button>
+        <button id="resetAllBtn" class="ctl-btn danger" title="ทุกเครื่องหยุดแชร์ และต้องกรอกเลขที่นั่ง/ชื่อใหม่">รีเซ็ตผู้แข่งทั้งหมด</button>
+      </div>
+      <div class="line">
+        <button id="autoBtn">หมุนอัตโนมัติ</button>
+        ทุก <input id="autoSec" type="number" min="5" max="600" value="20"> วินาที
+      </div>
+      <div class="keys">
+        <kbd>1</kbd>–<kbd>9</kbd> <kbd>0</kbd> <kbd>-</kbd> เลือกคนที่ 1–11 · <kbd>←</kbd><kbd>→</kbd> ก่อน/ถัดไป<br>
+        <kbd>Space</kbd> หมุนอัตโนมัติ · <kbd>N</kbd> ซ่อน/แสดงชื่อ<br>
+        <kbd>B</kbd> หยุด cast ขึ้นโลโก้งาน<br>
+        <kbd>T</kbd> เริ่ม/หยุดเวลา · <kbd>R</kbd> รีเซ็ตเวลา (ตอนหยุดอยู่)<br>
+        <kbd>H</kbd> ซ่อน/แสดงแผงนี้ · <kbd>F</kbd> เต็มจอ · <kbd>D</kbd> ค่าสัญญาณ
+      </div>
+    </div>
+  </aside>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const videos = [$('va'), $('vb')];
+const placeholder = $('placeholder'), label = $('label'), listEl = $('list'), panel = $('panel');
+const timerEl = $('timer'), autoBtn = $('autoBtn'), autoSec = $('autoSec');
+
+let ws = null;
+let senders = [];       // [{id, name, seat, sharing}] sorted by seat
+let wantedSeat = null;  // which contestant the operator chose (by seat: survives reconnects)
+let wantedId = null;    // ...and which PC exactly, in case two PCs typed the same seat number
+const dk = Math.random().toString(36).slice(2); // this screen's own key, stable across reconnects
+let iceServers = [];
+let current = null;     // session on screen: {id, seat, sid, pc, video, queue}
+let pending = null;     // session being connected, shown once its first frame plays
+let showName = true;
+
+function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+
+function connect() {
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  ws.onopen = () => send({ type: 'hello', role: 'display' });
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === 'welcome') { renderUrls(m.urls); iceServers = m.iceServers || []; }
+    else if (m.type === 'list') { senders = m.senders; reconcile(); render(); }
+    else if (m.type === 'signal') onSignal(m);
+  };
+  ws.onclose = () => { $('urls').textContent = 'หลุดการเชื่อมต่อเซิร์ฟเวอร์ กำลังเชื่อมใหม่…'; setTimeout(connect, 1500); };
+}
+
+function renderUrls(urls) {
+  $('urls').innerHTML = 'ให้ผู้เข้าแข่งขันเปิด ' + (urls.length
+    ? urls.map((u) => `<b>${u}</b>`).join(' หรือ ')
+    : 'ไม่พบ IP ของเครือข่าย');
+}
+
+// ---- switching ----
+function selectSeat(seat, id = null) {
+  wantedSeat = seat;
+  wantedId = id;
+  reconcile(true);
+  render();
+}
+
+// Make the screen match wantedSeat: connect to that contestant if we are not already.
+function reconcile(userAction = false) {
+  if (wantedSeat == null) return;
+  const s = senders.find((x) => x.id === wantedId && x.seat === wantedSeat)
+    || senders.find((x) => x.seat === wantedSeat && x.sharing)
+    || senders.find((x) => x.seat === wantedSeat);
+  if (!s || !s.sharing) {
+    if (pending) { stopSession(pending); pending = null; }
+    if (current && (!s || current.id !== s.id || !s.sharing)) { stopSession(current); current = null; }
+    showPlaceholder(s ? `ที่นั่ง ${wantedSeat} ยังไม่ได้แชร์หน้าจอ` : `รอสัญญาณจากที่นั่ง ${wantedSeat}`);
+    return;
+  }
+  // A connection still on its way to someone else must not pop up later: cancel it.
+  if (pending && pending.id !== s.id) { stopSession(pending); pending = null; }
+  if (pending) return; // already connecting to the right person
+  if (current && current.id === s.id && (!userAction || current.pc.connectionState === 'connected')) return;
+  startSession(s);
+}
+
+// Seats whose PC accepted the connection but sent no picture in time (overloaded or stuck).
+const noPicture = new Set();
+const FIRST_FRAME_TIMEOUT = 10000;
+
+function startSession(s) {
+  if (pending) stopSession(pending);
+  const video = current ? videos.find((v) => v !== current.video) : videos[0];
+  const sid = Math.random().toString(36).slice(2);
+  const pc = new RTCPeerConnection({ iceServers });
+  const sess = { id: s.id, seat: s.seat, sid, pc, video, queue: [] };
+  pending = sess;
+  // Detach whatever this element showed before, so a late "playing" from an old
+  // stream can never put the wrong picture under this contestant's name.
+  video.onplaying = null;
+  video.srcObject = null;
+  pc.ontrack = (e) => {
+    if (pending !== sess) return;
+    sess.stream = e.streams[0];
+    video.srcObject = sess.stream;
+    video.play().catch(() => {});
+  };
+  pc.onicecandidate = (e) => { if (e.candidate) send({ type: 'signal', to: s.id, sid, dk, data: { candidate: e.candidate } }); };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'failed' && (current === sess || pending === sess)) {
+      // Network hiccup: drop it and reconnect to the same seat.
+      if (current === sess) current = null;
+      if (pending === sess) pending = null;
+      stopSession(sess);
+      setTimeout(() => reconcile(), 500);
+    }
+  };
+  video.onplaying = () => {
+    if (pending === sess && sess.stream && video.srcObject === sess.stream) promote(sess);
+  };
+  setTimeout(() => {
+    if (pending !== sess) return;
+    stopSession(sess);
+    pending = null;
+    noPicture.add(sess.seat);
+    if (!current) showPlaceholder(`ไม่มีภาพจากที่นั่ง ${sess.seat}<small>ให้ผู้แข่งกดหยุดแชร์แล้วแชร์ใหม่ หรือกดเลือกอีกครั้ง</small>`);
+    render();
+  }, FIRST_FRAME_TIMEOUT);
+  send({ type: 'watch', to: s.id, sid, dk });
+  if (!current) showPlaceholder(`กำลังเชื่อมต่อที่นั่ง ${s.seat}…`);
+}
+
+function promote(sess) {
+  const old = current;
+  current = sess;
+  pending = null;
+  wantedId = sess.id;
+  noPicture.delete(sess.seat);
+  sess.video.classList.add('on');
+  videos.forEach((v) => v !== sess.video && v.classList.remove('on'));
+  placeholder.style.display = 'none';
+  syncBrand();
+  if (old) stopSession(old);
+  updateLabel();
+  render();
+}
+
+function stopSession(sess) {
+  send({ type: 'stop', to: sess.id, sid: sess.sid, dk });
+  sess.pc.close();
+  sess.video.onplaying = null;
+  const v = sess.video;
+  setTimeout(() => {
+    const inUse = [current, pending].some((x) => x && x.video === v);
+    if (!inUse) { v.classList.remove('on'); v.srcObject = null; }
+  }, 300);
+}
+
+function showPlaceholder(text, idle = false) {
+  videos.forEach((v) => { if (!current || v !== current.video) v.classList.remove('on'); });
+  if (current) return;
+  $('phMsg').innerHTML = text;
+  $('phMsg').classList.toggle('idle', idle);
+  placeholder.style.display = 'grid';
+  label.textContent = '';
+  syncBrand();
+}
+
+async function onSignal(m) {
+  const sess = [pending, current].find((x) => x && x.sid === m.sid);
+  if (!sess) return;
+  const d = m.data;
+  if (d.error) {
+    if (sess === pending) { stopSession(sess); pending = null; }
+    return;
+  }
+  if (d.sdp) {
+    await sess.pc.setRemoteDescription(d.sdp);
+    await sess.pc.setLocalDescription(await sess.pc.createAnswer());
+    send({ type: 'signal', to: sess.id, sid: sess.sid, dk, data: { sdp: sess.pc.localDescription } });
+    sess.queue.forEach((c) => sess.pc.addIceCandidate(c).catch(() => {}));
+    sess.queue = [];
+  } else if (d.candidate) {
+    if (sess.pc.remoteDescription) sess.pc.addIceCandidate(d.candidate).catch(() => {});
+    else sess.queue.push(d.candidate);
+  }
+}
+
+// ---- UI ----
+function updateLabel() {
+  const s = current && senders.find((x) => x.id === current.id);
+  label.innerHTML = s ? `<span class="seat">ที่นั่ง ${s.seat}</span><span class="name">${escapeHtml(s.name || 'ที่นั่ง ' + s.seat)}</span>` : '';
+  label.classList.toggle('hidden', !showName);
+}
+
+function escapeHtml(t) { return t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-'];
+function render() {
+  if (!senders.length) {
+    listEl.innerHTML = '<div class="empty">ยังไม่มีผู้เข้าแข่งขันเชื่อมต่อ<br>ให้แต่ละเครื่องเปิดลิงก์ด้านบนใน Edge หรือ Chrome</div>';
+  } else {
+    listEl.innerHTML = '';
+    const seatCount = {};
+    senders.forEach((s) => (seatCount[s.seat] = (seatCount[s.seat] || 0) + 1));
+    senders.forEach((s, i) => {
+      const dup = seatCount[s.seat] > 1;
+      const b = document.createElement('button');
+      b.className = 'row' + (s.sharing ? ' sharing' : ' off')
+        + (current && current.id === s.id ? ' live' : '')
+        + (pending && pending.id === s.id ? ' pending' : '');
+      b.innerHTML = `<span class="key">${KEYS[i] || ''}</span>
+        <span class="who">ที่นั่ง ${s.seat} · ${escapeHtml(s.name || '-')}<br>
+        <small>${current && current.id === s.id ? 'ออกอากาศอยู่' : pending && pending.id === s.id ? 'กำลังเชื่อมต่อ…' : dup ? '<span class="warn">⚠ เลขที่นั่งซ้ำกับอีกเครื่อง</span>' : noPicture.has(s.seat) && s.sharing ? '<span class="warn">⚠ ไม่มีภาพ (เครื่องช้า/ค้าง)</span>' : s.sharing ? 'พร้อม' : 'ยังไม่แชร์จอ'}</small></span>
+        <span class="dot"></span>`;
+      // blur: otherwise Space (auto-rotate) would also "press" this row again
+      b.onclick = () => { b.blur(); selectSeat(s.seat, s.id); };
+      listEl.appendChild(b);
+    });
+  }
+  updateLabel();
+}
+
+function step(dir, auto = false) {
+  let ready = senders.filter((s) => s.sharing);
+  // Auto-rotate skips PCs that recently sent no picture (manual arrows still reach them).
+  if (auto && ready.some((s) => !noPicture.has(s.seat))) ready = ready.filter((s) => !noPicture.has(s.seat));
+  if (!ready.length) return;
+  let idx = ready.findIndex((s) => s.id === wantedId);
+  if (idx < 0) idx = ready.findIndex((s) => s.seat === wantedSeat);
+  const next = ready[(idx + dir + ready.length) % ready.length] || ready[0];
+  selectSeat(next.seat, next.id);
+}
+
+// Auto-rotate
+let autoOn = false, remaining = 0;
+function setAuto(on) {
+  autoOn = on;
+  remaining = Number(autoSec.value) || 20;
+  autoBtn.classList.toggle('on', on);
+  autoBtn.textContent = on ? 'หยุดหมุน' : 'หมุนอัตโนมัติ';
+  timerEl.classList.toggle('on', on);
+  if (on && wantedSeat == null) step(1, true);
+  tick();
+}
+function tick() { timerEl.textContent = `สลับใน ${remaining} วิ`; }
+setInterval(() => {
+  if (!autoOn) return;
+  remaining -= 1;
+  if (remaining <= 0) { step(1, true); remaining = Number(autoSec.value) || 20; }
+  tick();
+}, 1000);
+autoBtn.onclick = () => setAuto(!autoOn);
+
+// Keys are matched by physical key (e.code), so they work with the Thai keyboard layout too.
+const KEY_CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus'];
+const NUMPAD_CODES = ['Numpad1', 'Numpad2', 'Numpad3', 'Numpad4', 'Numpad5', 'Numpad6', 'Numpad7', 'Numpad8', 'Numpad9', 'Numpad0', 'NumpadSubtract'];
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey || e.altKey) return;
+  let i = KEY_CODES.indexOf(e.code);
+  if (i < 0) i = NUMPAD_CODES.indexOf(e.code);
+  if (i >= 0) {
+    e.preventDefault();
+    if (senders[i]) { selectSeat(senders[i].seat, senders[i].id); if (autoOn) remaining = Number(autoSec.value) || 20; }
+    return;
+  }
+  if (e.repeat) return;
+  if (e.code === 'ArrowRight') step(1);
+  else if (e.code === 'ArrowLeft') step(-1);
+  else if (e.code === 'Space') { e.preventDefault(); setAuto(!autoOn); }
+  else if (e.code === 'KeyH') setPanel(panel.classList.contains('hidden'));
+  else if (e.code === 'KeyD') statsEl.classList.toggle('on');
+  else if (e.code === 'KeyN') { showName = !showName; updateLabel(); }
+  else if (e.code === 'KeyT') clockToggle();
+  else if (e.code === 'KeyR') clockReset();
+  else if (e.code === 'KeyB') showBrandNow();
+  else if (e.code === 'KeyF') toggleFullscreen();
+});
+
+// ---- Panel collapse + fullscreen ----
+// The contestant list folds away so the picture takes the whole width; remembered across reloads.
+function setPanel(show) {
+  panel.classList.toggle('hidden', !show);
+  document.body.classList.toggle('panel-hidden', !show);
+  localStorage.castPanel = show ? 'shown' : 'hidden';
+  if (!show) wake(); // show the stage buttons briefly so the way back is obvious
+}
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen().catch(() => {});
+}
+function syncFullscreen() {
+  const on = !!document.fullscreenElement;
+  document.querySelectorAll('.fs-btn').forEach((b) => (b.title = on ? 'ออกจากเต็มจอ (F)' : 'เต็มจอ (F)'));
+  document.querySelectorAll('.fs-text').forEach((t) => (t.textContent = on ? 'ออกจากเต็มจอ' : 'เต็มจอ'));
+}
+document.querySelectorAll('.fs-btn').forEach((b) => (b.onclick = () => { b.blur(); toggleFullscreen(); }));
+document.addEventListener('fullscreenchange', syncFullscreen);
+$('hidePanelBtn').onclick = (e) => { e.currentTarget.blur(); setPanel(false); };
+$('showPanelBtn').onclick = (e) => { e.currentTarget.blur(); setPanel(true); };
+
+const stage = $('stage');
+let sleepTimer = 0;
+function wake() {
+  stage.classList.add('awake');
+  stage.classList.remove('sleepy');
+  clearTimeout(sleepTimer);
+  sleepTimer = setTimeout(() => {
+    if (stage.querySelector('#stageTools:hover')) return wake(); // keep while the mouse is on a button
+    stage.classList.remove('awake');
+    stage.classList.add('sleepy');
+  }, 2500);
+}
+stage.addEventListener('mousemove', wake);
+stage.addEventListener('mousedown', wake);
+setPanel(localStorage.castPanel !== 'hidden');
+syncFullscreen();
+
+// ---- Event branding on the idle screen ----
+const IDLE_TEXT = 'เลือกผู้เข้าแข่งขันจากรายการด้านขวา<small>หรือกดปุ่มตัวเลข 1–9, 0, -</small>';
+const brandVideo = $('brandVideo');
+const brandFailed = new Set(); // a missing/broken file falls back to the plain sky screen
+let brandMode = localStorage.castBrand || 'video';
+function syncBrand() {
+  const mode = brandFailed.has(brandMode) ? 'sky' : brandMode;
+  placeholder.dataset.brand = mode;
+  $('stage').classList.toggle('idle-brand', mode !== 'sky' && placeholder.style.display !== 'none');
+  document.querySelectorAll('.brand-ctl .ctl-btn').forEach((b) => b.classList.toggle('primary', b.dataset.brand === brandMode));
+  const visible = placeholder.style.display !== 'none';
+  // Only decode the video while it is actually on screen.
+  if (mode === 'video' && visible) brandVideo.play().catch(() => {});
+  else brandVideo.pause();
+}
+function setBrand(mode) { brandMode = mode; localStorage.castBrand = mode; syncBrand(); }
+document.querySelectorAll('.brand-ctl .ctl-btn').forEach((b) => (b.onclick = () => { b.blur(); setBrand(b.dataset.brand); }));
+brandVideo.onerror = () => { brandFailed.add('video'); syncBrand(); };
+$('brandImg').onerror = () => { brandFailed.add('image'); syncBrand(); };
+// A missing file can fail before the handlers above exist (fast 404): check what already happened.
+if (brandVideo.error) brandFailed.add('video');
+if ($('brandImg').complete && !$('brandImg').naturalWidth) brandFailed.add('image');
+
+// B / button: stop casting and put the event logo up (between rounds, before the start...).
+function showBrandNow() {
+  if (autoOn) setAuto(false);
+  wantedSeat = null; wantedId = null;
+  if (pending) { stopSession(pending); pending = null; }
+  if (current) { stopSession(current); current = null; }
+  showPlaceholder(IDLE_TEXT, true);
+  render();
+}
+$('brandNowBtn').onclick = (e) => { e.currentTarget.blur(); showBrandNow(); };
+$('resetAllBtn').onclick = (e) => {
+  e.currentTarget.blur();
+  const n = senders.length;
+  if (!confirm(`รีเซ็ตผู้แข่งทั้งหมด ${n} เครื่อง?\n\nทุกเครื่องจะหยุดแชร์หน้าจอ และต้องกรอกเลขที่นั่ง/ชื่อ แล้วกดแชร์ใหม่`)) return;
+  showBrandNow();
+  send({ type: 'resetAll' });
+};
+syncBrand();
+
+// ---- Round countdown ----
+// Kept as an end time (not a counter), so it never drifts and survives reloading this page.
+const clockEl = $('clock'), clockTime = $('clockTime'), clockLabel = $('clockLabel');
+const clockMin = $('clockMin'), clockMini = $('clockMini'), clockStartBtn = $('clockStart'), clockResetBtn = $('clockReset');
+let clock = JSON.parse(localStorage.castClock || 'null') || { state: 'idle', total: 30 * 60000, remain: 30 * 60000, endAt: 0 };
+clockMin.value = Math.round(clock.total / 60000);
+
+function clockSave() { localStorage.castClock = JSON.stringify(clock); }
+function clockRemain() { return clock.state === 'running' ? Math.max(0, clock.endAt - Date.now()) : clock.remain; }
+function fmt(ms) {
+  const sec = Math.ceil(ms / 1000);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s).padStart(2, '0');
+}
+function clockToggle() {
+  if (clock.state === 'running') { clock.remain = clockRemain(); clock.state = 'paused'; }
+  else if (clock.state === 'done') return;
+  else {
+    if (clock.state === 'idle') { clock.total = clock.remain = Math.max(1, Number(clockMin.value) || 30) * 60000; }
+    clock.endAt = Date.now() + clock.remain; clock.state = 'running';
+  }
+  clockSave(); clockRender();
+}
+function clockReset() {
+  if (clock.state === 'running') { // never wipe a running round by accident: pause first
+    clockStartBtn.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.15)' }, { transform: 'scale(1)' }], 300);
+    return;
+  }
+  clock = { state: 'idle', total: Math.max(1, Number(clockMin.value) || 30) * 60000, remain: 0, endAt: 0 };
+  clock.remain = clock.total;
+  clockSave(); clockRender();
+}
+function clockAdjust(ms) {
+  if (clock.state === 'idle') { clockMin.value = Math.max(1, (Number(clockMin.value) || 30) + ms / 60000); clockReset(); return; }
+  if (clock.state === 'running') clock.endAt = Math.max(Date.now(), clock.endAt + ms);
+  else if (clock.state === 'paused' || clock.state === 'done') {
+    clock.remain = Math.max(0, clock.remain + ms);
+    if (clock.state === 'done' && clock.remain > 0) clock.state = 'paused';
+  }
+  clockSave(); clockRender();
+}
+function clockRender() {
+  if (clock.state === 'running' && clockRemain() <= 0) { clock.state = 'done'; clock.remain = 0; clockSave(); }
+  const left = clockRemain();
+  const text = fmt(left);
+  clockTime.textContent = clock.state === 'done' ? 'หมดเวลา!' : text;
+  clockLabel.innerHTML = clock.state === 'paused' ? 'หยุด<br>ชั่วคราว' : clock.state === 'done' ? 'รอบนี้' : 'เวลา<br>ที่เหลือ';
+  clockEl.classList.toggle('on', clock.state !== 'idle');
+  clockEl.classList.toggle('paused', clock.state === 'paused');
+  clockEl.classList.toggle('warn', clock.state !== 'done' && left <= 5 * 60000);
+  clockEl.classList.toggle('last', clock.state === 'running' && left <= 60000);
+  clockEl.classList.toggle('done', clock.state === 'done');
+  clockMini.textContent = clock.state === 'done' ? '00:00' : text;
+  clockStartBtn.textContent = clock.state === 'running' ? 'หยุดชั่วคราว' : clock.state === 'paused' ? 'เดินต่อ' : 'เริ่ม';
+  clockStartBtn.disabled = clock.state === 'done';
+  clockResetBtn.disabled = clock.state === 'running';
+  clockMin.disabled = clock.state !== 'idle';
+}
+clockStartBtn.onclick = () => { clockStartBtn.blur(); clockToggle(); };
+clockResetBtn.onclick = () => { clockResetBtn.blur(); clockReset(); };
+$('clockMinus').onclick = (e) => { e.currentTarget.blur(); clockAdjust(-60000); };
+$('clockPlus').onclick = (e) => { e.currentTarget.blur(); clockAdjust(60000); };
+clockMin.onchange = () => { if (clock.state === 'idle') clockReset(); };
+setInterval(clockRender, 250);
+clockRender();
+
+// Diagnostics (D): what actually arrives from the contestant's PC.
+const statsEl = $('stats');
+let lastBytes = 0, lastAt = 0, lastSid = null;
+setInterval(async () => {
+  if (!statsEl.classList.contains('on')) return;
+  if (!current) { statsEl.textContent = 'ไม่มีภาพ'; return; }
+  const report = await current.pc.getStats();
+  report.forEach((r) => {
+    if (r.type !== 'inbound-rtp' || r.kind !== 'video') return;
+    if (lastSid !== current.sid) {
+      lastSid = current.sid; lastBytes = r.bytesReceived; lastAt = r.timestamp;
+      statsEl.textContent = `ที่นั่ง ${current.seat} · กำลังวัด…`;
+      return;
+    }
+    const mbps = ((r.bytesReceived - lastBytes) * 8) / ((r.timestamp - lastAt) * 1000);
+    lastBytes = r.bytesReceived; lastAt = r.timestamp;
+    const fps = r.framesPerSecond || 0;
+    statsEl.innerHTML = `ที่นั่ง ${current.seat} · ${r.frameWidth || 0}×${r.frameHeight || 0}\n`
+      + `<span class="${fps < 15 ? 'bad' : ''}">${fps} fps</span> · ${mbps.toFixed(1)} Mbps · หลุด ${r.packetsLost || 0} แพ็กเก็ต\n`
+      + `เชื่อมต่อ: ${current.pc.connectionState}`;
+  });
+}, 1000);
+
+render();
+connect();
+</script>
+</body>
+</html>
